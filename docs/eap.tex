@@ -1,0 +1,106 @@
+\documentclass{article}
+\usepackage{tikz}
+\usepackage[margin=1cm,a3paper]{geometry}
+\usetikzlibrary{positioning, trees}
+
+\begin{document}
+
+\centering
+\begin{tikzpicture}
+    [level 1/.style={nodes={fill=brown!50}},
+    level 2/.style={nodes={fill=brown!80,align=left}},
+    edge from parent fork down,
+    level distance=2cm,
+    sibling distance=4.8cm,
+    every node/.style={
+        draw=black, 
+        fill=yellow!50, 
+        rounded corners,
+        align=center,
+        text width=4cm,
+        minimum height=1cm
+    }]
+    \node [fill=green!50]{Plantigia}
+        child {node {Gerência do projeto}
+            child {node {Planejamento de escopo, cronograma e papéis}
+                child {node {Reuniões semanais de acompanhamento}
+                    % child {node {Documentação gerencial e lições aprendidas}}
+                }
+            }
+        }
+        child {node {Requisitos e Arquitetura}
+            child {node {Levantamento de requisitos funcionais e não funcionais}
+                child {node {Definição das APIs de classificação e meteorologia}
+                    child {node {Definição da stack: Flutter, SQLite, MQTT nuvem, ESP32}
+                        % child {node {Arquitetura geral da solução}
+                            child {node {Modelagem do banco SQLite}
+                                child {node {Protótipos de telas e UX}}
+                            }
+                        % }
+                    }
+                }
+            }
+        }
+        child {node {Aplicativo Flutter}
+            child {node {Configuração do projeto Flutter para Android 11+}
+                child {node {Telas, navegação e UX}
+                    child {node {Identificação de planta por imagem}
+                        child {node {Cadastro e consulta de plantas}
+                            child {node {Pesquisa por nome popular e/ou científico}
+                                child {node {Previsão do tempo e alertas climáticos}
+                                    % child {node {Notificações ao usuário}
+                                        child {node {Integração com SQLite}
+                                            child {node {Integração com hardware via MQTT}
+                                                child {node {Tratamento de erros e modo offline}}
+                                            }
+                                        }
+                                    % }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        child {node {Hardware (ESP32)}
+            child {node {Definição dos sensores: umidade do solo, temperatura e umidade do ar}
+                child {node {Montagem do circuito}
+                    % child {node {Firmware de leitura dos sensores}
+                        child {node {Comunicação MQTT com broker em nuvem}
+                            child {node {Publicação de dados para o aplicativo}
+                                child {node {Ajustes de leitura e confiabilidade}}
+                            }
+                        }
+                    % }
+                }
+            }
+        }
+        child {node {Integrações e APIs}
+            child {node {Integração com API de classificação de plantas}
+                child {node {Integração com API de meteorologia}
+                    child {node {Integração app + SQLite + APIs}
+                        child {node {Integração app + MQTT + ESP32}
+                            child {node {Tratamento de limites, erros e indisponibilidade}
+                                child {node {Funcionamento offline e limitações}}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        child {node {Encerramento}
+            % child {node {Documentação técnica}
+                % child {node {Manual do usuário}
+                    child {node {Repositório de código}
+                        % child {node {Relatório final}
+                            % child {node {Apresentação}
+                                child {node {Entrega final}}
+                            % }
+                        % }
+                    }
+                % }
+            % }
+        };
+\end{tikzpicture}
+
+\end{document}

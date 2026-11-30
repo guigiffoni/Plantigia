@@ -1,0 +1,747 @@
+openapi: 3.0.3
+info:
+  title: Plantigia API
+  version: 0.1.0
+  description: |
+    API REST do projeto Plantigia (catálogo de plantas, identificação por
+    imagem, clima, plantas do usuário e sensores). Base: `/api/v1`.
+    Autenticação por sessão opaca: envie `Authorization: Bearer <token>`.
+servers:
+  - url: http://152.67.34.79:3001/api/v1
+    description: VPS de demonstração (HTTP)
+  - url: http://localhost:3001/api/v1
+    description: Desenvolvimento local
+tags:
+  - name: Saúde
+  - name: Autenticação
+  - name: Catálogo
+  - name: Identificação
+  - name: Clima
+  - name: Minhas plantas
+  - name: Sensores
+paths:
+  /health:
+    get:
+      tags: [Saúde]
+      summary: Estado da API e do banco
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  db: { type: string, enum: [available, unavailable] }
+                  timestamp: { type: string, format: date-time }
+
+  /auth/registro:
+    post:
+      tags: [Autenticação]
+      summary: Cria conta e devolve sessão
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, username, senha]
+              properties:
+                nome: { type: string, minLength: 2, maxLength: 120 }
+                username: { type: string, pattern: '^[a-zA-Z0-9._-]{3,40}$' }
+                senha: { type: string, minLength: 8, maxLength: 72 }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sessao' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '503': { $ref: '#/components/responses/Indisponivel' }
+
+  /auth/login:
+    post:
+      tags: [Autenticação]
+      summary: Autentica e devolve sessão
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, senha]
+              properties:
+                username: { type: string }
+                senha: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sessao' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401':
+          description: Credenciais inválidas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+        '503': { $ref: '#/components/responses/Indisponivel' }
+
+  /auth/logout:
+    post:
+      tags: [Autenticação]
+      summary: Encerra a sessão atual
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Encerrada }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+
+  /me:
+    get:
+      tags: [Autenticação]
+      summary: Perfil do usuário
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    patch:
+      tags: [Autenticação]
+      summary: Atualiza o nome do perfil
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              properties:
+                nome: { type: string, minLength: 2, maxLength: 120 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+
+  /plantas:
+    get:
+      tags: [Catálogo]
+      summary: Busca plantas por nome popular ou científico
+      parameters:
+        - { in: query, name: busca, schema: { type: string }, description: Ignora acentos e caixa }
+        - { in: query, name: pagina, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limite, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plantas:
+                    type: array
+                    items: { $ref: '#/components/schemas/PlantaResumo' }
+                  total: { type: integer }
+                  pagina: { type: integer }
+                  limite: { type: integer }
+        '503': { $ref: '#/components/responses/Indisponivel' }
+    post:
+      tags: [Catálogo]
+      summary: Cadastra planta (curador)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlantaEntrada' }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Planta' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '409': { $ref: '#/components/responses/Conflito' }
+
+  /plantas/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    get:
+      tags: [Catálogo]
+      summary: Ficha completa da planta
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Planta' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    put:
+      tags: [Catálogo]
+      summary: Atualiza planta (curador)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlantaEntrada' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Planta' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    delete:
+      tags: [Catálogo]
+      summary: Remove planta (curador)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Removida }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /plantas/{id}/imagem:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    get:
+      tags: [Catálogo]
+      summary: Imagem da planta
+      responses:
+        '200':
+          description: Binário
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    put:
+      tags: [Catálogo]
+      summary: Envia imagem (curador)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imagemBase64]
+              properties:
+                imagemBase64: { type: string, description: JPEG/PNG/WebP até 1 MB }
+      responses:
+        '200':
+          description: Salva
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mime: { type: string }
+                  tamanho: { type: integer }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    delete:
+      tags: [Catálogo]
+      summary: Remove imagem (curador)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Removida }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /identificar:
+    post:
+      tags: [Identificação]
+      summary: Identifica a espécie a partir de uma foto
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imagemBase64]
+              properties:
+                imagemBase64: { type: string, description: JPEG ou PNG até 5 MB }
+                organ:
+                  type: string
+                  enum: [auto, leaf, flower, fruit, bark]
+                  default: auto
+      responses:
+        '200':
+          description: Candidatos ordenados por confiança
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provedor: { type: string, example: plantnet }
+                  cache: { type: boolean }
+                  aviso: { type: string, nullable: true }
+                  candidatos:
+                    type: array
+                    items: { $ref: '#/components/schemas/Candidato' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '429':
+          description: Limite do provedor atingido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+        '503': { $ref: '#/components/responses/Indisponivel' }
+
+  /clima:
+    get:
+      tags: [Clima]
+      summary: Clima atual e próximas 24 h
+      parameters:
+        - { in: query, name: lat, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { in: query, name: lon, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Clima' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '429':
+          description: Limite do provedor atingido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+        '503': { $ref: '#/components/responses/Indisponivel' }
+
+  /minhas-plantas:
+    get:
+      tags: [Minhas plantas]
+      summary: Plantas do usuário
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plantas:
+                    type: array
+                    items: { $ref: '#/components/schemas/MinhaPlanta' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    post:
+      tags: [Minhas plantas]
+      summary: Adiciona planta à lista do usuário
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plantaId, apelido]
+              properties:
+                plantaId: { type: integer }
+                apelido: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MinhaPlanta' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+
+  /minhas-plantas/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    delete:
+      tags: [Minhas plantas]
+      summary: Remove da lista do usuário
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Removida }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /dispositivos:
+    get:
+      tags: [Sensores]
+      summary: Dispositivos do usuário
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dispositivos:
+                    type: array
+                    items: { $ref: '#/components/schemas/Dispositivo' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    post:
+      tags: [Sensores]
+      summary: Cadastra um ESP32
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identificador]
+              properties:
+                identificador: { type: string, pattern: '^[A-Za-z0-9._-]{3,64}$' }
+                nome: { type: string, maxLength: 80 }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispositivo' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+
+  /dispositivos/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    delete:
+      tags: [Sensores]
+      summary: Remove dispositivo e suas leituras
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Removido }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /dispositivos/{id}/leituras:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    post:
+      tags: [Sensores]
+      summary: Registra uma leitura do ESP32
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeituraEntrada' }
+      responses:
+        '201':
+          description: Registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Leitura' }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /plantas/{id}/leituras:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    get:
+      tags: [Sensores]
+      summary: Histórico de leituras da planta
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: de, schema: { type: string, format: date-time } }
+        - { in: query, name: ate, schema: { type: string, format: date-time } }
+        - { in: query, name: limite, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  leituras:
+                    type: array
+                    items: { $ref: '#/components/schemas/Leitura' }
+                  limite: { type: integer }
+        '400': { $ref: '#/components/responses/Validacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+
+  /plantas/{id}/recomendacao:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    get:
+      tags: [Sensores]
+      summary: Recomendação de rega
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: lat, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { in: query, name: lon, schema: { type: number, minimum: -180, maximum: 180 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recomendacao' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    Usuario:
+      type: object
+      properties:
+        id: { type: integer }
+        nome: { type: string }
+        username: { type: string }
+
+    Sessao:
+      type: object
+      properties:
+        token: { type: string }
+        expiraEm: { type: string, format: date-time }
+        usuario: { $ref: '#/components/schemas/Usuario' }
+
+    PlantaResumo:
+      type: object
+      properties:
+        id: { type: integer }
+        nomePopular: { type: string }
+        nomeCientifico: { type: string }
+        perfilClimatico: { type: string, nullable: true }
+        estacaoPreferida: { type: string, nullable: true }
+        umidadeSoloMin: { type: number, nullable: true }
+        umidadeSoloMax: { type: number, nullable: true }
+        fonte: { type: string, nullable: true }
+
+    Planta:
+      allOf:
+        - $ref: '#/components/schemas/PlantaResumo'
+        - type: object
+          properties:
+            descricao: { type: string, nullable: true }
+            diasGerminacao: { type: integer, nullable: true }
+            diasFloracao: { type: integer, nullable: true }
+            diasAmadurecimento: { type: integer, nullable: true }
+            regioes:
+              type: array
+              items: { type: string }
+            cuidados:
+              type: array
+              items:
+                type: object
+                properties:
+                  tipo: { type: string }
+                  descricao: { type: string }
+            temImagem: { type: boolean }
+
+    PlantaEntrada:
+      type: object
+      required: [nomePopular, nomeCientifico]
+      properties:
+        nomePopular: { type: string, minLength: 2, maxLength: 160 }
+        nomeCientifico: { type: string, minLength: 2, maxLength: 200 }
+        descricao: { type: string, maxLength: 4000 }
+        perfilClimatico: { type: string, maxLength: 200 }
+        estacaoPreferida: { type: string, maxLength: 120 }
+        umidadeSoloMin: { type: number, minimum: 0, maximum: 100 }
+        umidadeSoloMax: { type: number, minimum: 0, maximum: 100 }
+        diasGerminacao: { type: integer, minimum: 0 }
+        diasFloracao: { type: integer, minimum: 0 }
+        diasAmadurecimento: { type: integer, minimum: 0 }
+        fonte: { type: string, maxLength: 60 }
+        regioes:
+          type: array
+          maxItems: 30
+          items: { type: string, maxLength: 120 }
+        cuidados:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            required: [tipo, descricao]
+            properties:
+              tipo: { type: string, maxLength: 60 }
+              descricao: { type: string, maxLength: 1000 }
+
+    Candidato:
+      type: object
+      properties:
+        nomeCientifico: { type: string }
+        nomesPopulares:
+          type: array
+          items: { type: string }
+        confianca: { type: number, minimum: 0, maximum: 1 }
+        familia: { type: string, nullable: true }
+        genero: { type: string, nullable: true }
+        plantaId: { type: integer, nullable: true }
+        nomePopularCatalogo: { type: string, nullable: true }
+
+    Clima:
+      type: object
+      properties:
+        provedor: { type: string, example: openweather }
+        cache: { type: boolean }
+        local:
+          type: object
+          properties:
+            nome: { type: string, nullable: true }
+            pais: { type: string, nullable: true }
+            latitude: { type: number }
+            longitude: { type: number }
+        atual:
+          type: object
+          properties:
+            temperatura: { type: number }
+            sensacaoTermica: { type: number }
+            umidade: { type: number }
+            descricao: { type: string }
+            icone: { type: string }
+            ventoMs: { type: number }
+            chuvaMm1h: { type: number }
+        proximas:
+          type: array
+          items:
+            type: object
+            properties:
+              em: { type: string, format: date-time }
+              temperatura: { type: number }
+              probabilidadeChuva: { type: number }
+              descricao: { type: string }
+              icone: { type: string }
+        probabilidadeChuvaMax24h: { type: number }
+
+    MinhaPlanta:
+      type: object
+      properties:
+        id: { type: integer }
+        apelido: { type: string }
+        criadoEm: { type: string, format: date-time }
+        planta: { $ref: '#/components/schemas/PlantaResumo' }
+
+    Dispositivo:
+      type: object
+      properties:
+        id: { type: integer }
+        identificador: { type: string }
+        nome: { type: string, nullable: true }
+        ultimaComunicacaoEm: { type: string, format: date-time, nullable: true }
+        criadoEm: { type: string, format: date-time }
+
+    LeituraEntrada:
+      type: object
+      properties:
+        temperatura: { type: number, minimum: -50, maximum: 70 }
+        umidadeAr: { type: number, minimum: 0, maximum: 100 }
+        umidadeSolo: { type: number, minimum: 0, maximum: 100 }
+        medidoEm: { type: string, format: date-time }
+        plantaId: { type: integer }
+
+    Leitura:
+      type: object
+      properties:
+        id: { type: integer }
+        dispositivoId: { type: integer }
+        plantaId: { type: integer, nullable: true }
+        temperatura: { type: number, nullable: true }
+        umidadeAr: { type: number, nullable: true }
+        umidadeSolo: { type: number, nullable: true }
+        medidoEm: { type: string, format: date-time }
+        recebidoEm: { type: string, format: date-time }
+
+    Recomendacao:
+      type: object
+      properties:
+        planta:
+          type: object
+          properties:
+            id: { type: integer }
+            nomePopular: { type: string }
+            nomeCientifico: { type: string }
+        acao: { type: string, enum: [REGAR, MANTER, ESPERAR, SEM_DADOS] }
+        motivos:
+          type: array
+          items: { type: string }
+        umidadeSoloAtual: { type: number, nullable: true }
+        faixaIdeal:
+          type: object
+          properties:
+            min: { type: number, nullable: true }
+            max: { type: number, nullable: true }
+        ultimaLeituraEm: { type: string, format: date-time, nullable: true }
+        probabilidadeChuvaMax24h: { type: number, nullable: true }
+        clima:
+          type: object
+          nullable: true
+          properties:
+            atual: { type: object }
+            probabilidadeChuvaMax24h: { type: number }
+            cache: { type: boolean }
+        avisoClima: { type: string, nullable: true }
+
+    Erro:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: VALIDACAO }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  campo: { type: string }
+                  mensagem: { type: string }
+
+  responses:
+    Validacao:
+      description: Dados inválidos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+    NaoAutenticado:
+      description: Token ausente, inválido ou expirado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+    SemPermissao:
+      description: Usuário autenticado sem permissão
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+    NaoEncontrado:
+      description: Recurso inexistente
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+    Conflito:
+      description: Violação de unicidade
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+    Indisponivel:
+      description: Banco ou provedor indisponível
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
