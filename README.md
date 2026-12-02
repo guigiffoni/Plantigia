@@ -33,6 +33,7 @@ App Flutter ──HTTP/JSON──▶ API REST (Node.js) ──▶ Oracle
 |---|---|
 | [`api/`](api/) | API REST em Node.js + Express com banco Oracle. Contrato em [`api/docs/api-contract.md`](api/docs/api-contract.md) e [`openapi.yaml`](api/docs/openapi.yaml). |
 | [`app/`](app/) | App Flutter para Android 11+: início com clima e rega, catálogo offline, identificação, minhas plantas, sensores e perfil. |
+| [`hardware/`](hardware/) | Firmware do ESP32: lê solo, temperatura e umidade do ar e envia para a API. Ligações e passo a passo em [`hardware/README.md`](hardware/README.md). |
 | [`docs/`](docs/) | Documentos de planejamento: Termo de Abertura, partes interessadas, ata, declaração de escopo, EAP e cronograma (ProjectLibre). |
 
 ## Como rodar
